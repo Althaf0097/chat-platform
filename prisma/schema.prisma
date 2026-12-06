@@ -1,0 +1,212 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgres"
+}
+
+// -----------------------------
+// ENUMS
+// -----------------------------
+
+enum ChatMessageRole {
+  USER
+  ASSISTANT
+  SYSTEM
+}
+
+enum ChatRequestStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+enum SubscriptionPlan {
+  FREE
+  PRO
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELLED
+  EXPIRED
+}
+
+enum UsageFeature {
+  AI_MESSAGE
+}
+
+model User {
+  id            String    @id @default(uuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String? 
+  password      String?
+
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  accounts         Account[]
+  chats            Chat[]
+  sentRequests     ChatRequest[] @relation("RequestSender")
+  receivedRequests ChatRequest[] @relation("RequestReceiver")
+
+  conversationAsUserOne Conversation[] @relation("ConversationUserOne")
+  conversationAsUserTwo Conversation[] @relation("ConversationUserTwo")
+
+  privateMessages PrivateMessage[] @relation("PrivateMessageSender")
+  subscriptions   Subscription[]
+  usageRecords    UsageRecord[]
+}
+
+// -----------------------------
+// AUTHENTICATION ACCOUNT
+// -----------------------------
+
+model Account {
+  id                String @id @default(uuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+
+  refresh_token String? @db.Text
+  access_token  String? @db.Text
+  expires_at    Int?
+  token_type    String?
+  scope         String?
+  id_token      String? @db.Text
+  session_state String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+// -----------------------------
+// AI CHAT
+// -----------------------------
+
+model Chat {
+  id        String   @id @default(uuid())
+  title     String   @default("New Chat")
+  userId    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages ChatMessage[]
+
+  @@index([userId, updatedAt])
+}
+
+model ChatMessage {
+  id        String          @id @default(uuid())
+  chatId    String
+  role      ChatMessageRole
+  content   String          @db.Text
+  createdAt DateTime        @default(now())
+
+  chat Chat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+
+  @@index([chatId, createdAt])
+}
+
+// -----------------------------
+// FRIEND CHAT REQUESTS
+// -----------------------------
+model ChatRequest {
+  id          String            @id @default(uuid())
+  requesterId String
+  receiverId  String
+  status      ChatRequestStatus @default(PENDING)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  requester User @relation("RequestSender", fields: [requesterId], references: [id], onDelete: Cascade)
+  receiver  User @relation("RequestReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@unique([requesterId, receiverId])
+  @@index([receiverId, status])
+}
+
+// -----------------------------
+// PRIVATE CONVERSATIONS
+// -----------------------------
+model Conversation {
+  id        String   @id @default(uuid())
+  userOneId String
+  userTwoId String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userOne User @relation("ConversationUserOne", fields: [userOneId], references: [id], onDelete: Cascade)
+  userTwo User @relation("ConversationUserTwo", fields: [userTwoId], references: [id], onDelete: Cascade)
+
+  message PrivateMessage[]
+
+  @@unique([userOneId, userTwoId])
+  @@index([userOneId, updatedAt])
+  @@index([userTwoId, updatedAt])
+}
+
+model PrivateMessage {
+  id             String   @id @default(uuid())
+  conversationId String
+  senderId       String
+  content        String   @db.Text
+  createdAt      DateTime @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation("PrivateMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+}
+
+// -----------------------------
+// SUBSCRIPTIONS
+// -----------------------------
+
+model Subscription {
+  id     String             @id @default(uuid())
+  userId String
+  plan   SubscriptionPlan   @default(FREE)
+  status SubscriptionStatus @default(ACTIVE)
+
+  startedAt  DateTime? @default(now())
+  endsAt     DateTime?
+  canceledAt DateTime?
+
+  // Amount stored in paise. Explain: $499 = 49900.
+  amountPaise Int @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  usageRecords UsageRecord[]
+
+  @@index([userId, status])
+}
+
+// -----------------------------
+// USAGE TRACKING
+// -----------------------------
+
+model UsageRecord {
+  id             String       @id @default(uuid())
+  userId         String
+  subscriptionId String?
+  feature        UsageFeature
+  quantity       Int          @default(1)
+  createdAt      DateTime     @default(now())
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@index([userId, feature, createdAt])
+  @@index([subscriptionId])
+}
