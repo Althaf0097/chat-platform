@@ -1,7 +1,7 @@
 import { Suspense, type ReactNode } from "react";
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
-import DashboardShell from "@/components/dashboard/dashboard-shell";
+import DashboardShell from "@/components/dashboard/dashboardShell";
 
 async function AuthGate({ children }: { children: ReactNode }) {
   const session = await auth();

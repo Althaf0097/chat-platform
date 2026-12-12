@@ -2,7 +2,7 @@
 "use client";
 
 import { useState } from "react";
-import DashboardHeader from "@/components/dashboard/dashboard-header";
+import DashboardHeader from "@/components/dashboard/dashboardHeader";
 import Sidebar from "./Sidebar";
 
 export default function DashboardShell({
